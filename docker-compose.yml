@@ -1,0 +1,119 @@
+# Immich with GPU sharing. Deploy with `docker compose up -d`, as a Portainer stack from this repo
+# (Repository: https://github.com/therepos/immich-mod, Compose path: docker-compose.yml), or with
+# setup-immich.sh from therepos/proxmox, which also makes the account and adds the photo folder.
+# Nothing needs to be filled in: every setting is optional (see .env.example).
+#
+# - immich         Immich itself, on port IMMICH_PORT (3402 unless set). Uploads in IMMICH_DATA/library.
+#                  PHOTOS_DIR is an existing photo folder, read-only, at /mnt/photos in Immich.
+# - immich-mod     Stands between Immich and its machine learning. Small loads go to immich-ml (CPU).
+#                  From BATCH_SIZE photos in a row it stops the services in PAUSE_UNITS (a local model
+#                  holding the GPU), runs the batch on immich-ml-gpu and starts them again afterwards.
+#                  Status page on port STATUS_PORT (3403 unless set).
+# - immich-ml      Machine learning on the CPU.
+# - immich-ml-gpu  Machine learning on an NVIDIA GPU. Only started with COMPOSE_PROFILES=gpu; it
+#                  unloads its models after a minute idle, so the GPU is empty when it is given back.
+# - immich-redis   Job queue.
+# - immich-db      PostgreSQL. Data in IMMICH_DATA/postgres.
+
+name: immich
+
+services:
+  immich:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v4}
+    container_name: immich
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Singapore}
+      DB_HOSTNAME: immich-db
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: immich-redis
+      IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://immich-mod:3003
+    volumes:
+      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/library:/data
+      - ${PHOTOS_DIR:-/mnt/sec/media/photos}:/mnt/photos:ro
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "${IMMICH_PORT:-3402}:2283"
+    depends_on:
+      - immich-redis
+      - immich-db
+      - immich-mod
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  immich-mod:
+    image: ghcr.io/therepos/immich-mod:latest
+    container_name: immich-mod
+    restart: unless-stopped
+    user: "0:0"   # root and the host's D-Bus, to stop and start the services in PAUSE_UNITS
+    environment:
+      CPU_URL: http://immich-ml:3003
+      GPU_URL: ${GPU_URL:-http://immich-ml-gpu:3003}
+      GPU_ENABLED: ${GPU_ENABLED:-1}
+      BATCH_SIZE: ${BATCH_SIZE:-50}
+      PAUSE_UNITS: ${PAUSE_UNITS:-llama.service}
+    volumes:
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/mod:/state
+    security_opt:
+      - apparmor=unconfined   # the default AppArmor profile blocks D-Bus
+    ports:
+      - "${STATUS_PORT:-3403}:8080"
+    depends_on:
+      - immich-ml
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  immich-ml:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v4}
+    container_name: immich-ml
+    restart: unless-stopped
+    volumes:
+      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/model-cache:/cache
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  immich-ml-gpu:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v4}-cuda
+    container_name: immich-ml-gpu
+    profiles: ["gpu"]
+    restart: unless-stopped
+    environment:
+      MACHINE_LEARNING_MODEL_TTL: 60   # immich-mod waits 2 minutes before it gives the GPU back
+    volumes:
+      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/model-cache:/cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  immich-redis:
+    image: docker.io/valkey/valkey:9
+    container_name: immich-redis
+    restart: unless-stopped
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+
+  immich-db:
+    image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+    container_name: immich-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/postgres:/var/lib/postgresql/data
+    shm_size: 128mb
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"   # database upgrades are done by hand

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immich GPU sharing</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --text:#1c1e21; --dim:#667085; --line:#e4e7ec;
+          --ok:#12805c; --warn:#b54708; --info:#175cd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --card:#1a1e24; --text:#e6e8eb; --dim:#98a2b3; --line:#2a3038;
+            --ok:#4cc38a; --warn:#f5a524; --info:#6ea8fe; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.25rem; margin:0 0 16px; }
+  h2 { font-size:1rem; margin:0 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .state { font-size:1.4rem; font-weight:600; margin:0; }
+  .cpu { color:var(--ok); } .gpu { color:var(--info); } .busy { color:var(--warn); }
+  p { margin:4px 0 0; } .dim { color:var(--dim); font-size:.9rem; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin:0; }
+  dt { color:var(--dim); } dd { margin:0; }
+  .wrap { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.95rem; }
+  th, td { text-align:left; padding:6px 12px 6px 0; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--dim); font-weight:500; } td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Immich GPU sharing</h1>
+  <div class="card">
+    <p id="state" class="state">Loading</p>
+    <p id="note"></p>
+    <p id="since" class="dim"></p>
+  </div>
+  <div class="card">
+    <h2>Now</h2>
+    <dl id="now"></dl>
+  </div>
+  <div class="card">
+    <h2>Last GPU batches</h2>
+    <div class="wrap"><table id="history"></table></div>
+    <p id="none" class="dim" hidden>No batch has used the GPU yet.</p>
+  </div>
+</main>
+<script>
+const STATES = {
+  cpu: ["Small loads run on the CPU", "cpu"],
+  pausing: ["Freeing the GPU for a large batch", "busy"],
+  gpu: ["A batch is running on the GPU", "gpu"],
+  releasing: ["Giving the GPU back", "busy"],
+};
+const el = id => document.getElementById(id);
+const when = t => new Date(t * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+function span(s) {
+  if (s < 90) return s + " s";
+  if (s < 5400) return Math.round(s / 60) + " min";
+  return (s / 3600).toFixed(1) + " h";
+}
+function row(parent, tag, cells) {
+  const tr = document.createElement("tr");
+  for (const [text, num] of cells) {
+    const c = document.createElement(tag);
+    c.textContent = text;
+    if (num) c.className = "num";
+    tr.appendChild(c);
+  }
+  parent.appendChild(tr);
+}
+async function refresh() {
+  let s;
+  try { s = await (await fetch("status")).json(); }
+  catch { el("state").textContent = "Not reachable"; el("state").className = "state busy"; return; }
+  const [title, cls] = STATES[s.mode] || [s.mode, "busy"];
+  el("state").textContent = title;
+  el("state").className = "state " + cls;
+  el("note").textContent = s.note || "";
+  el("since").textContent = "Since " + when(s.since);
+  const now = el("now");
+  now.replaceChildren();
+  const add = (k, v) => {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; now.append(dt, dd);
+  };
+  let gpu = s.gpu === "on" ? "On, from " + s.batch_size + " photos in a row" : "Off, everything runs on the CPU";
+  if (s.gpu === "on" && s.gpu_wait_seconds > 0) gpu = "Paused after a problem, tries again in " + span(s.gpu_wait_seconds);
+  add("GPU batches", gpu);
+  add("Photos in a row", s.batch ? s.batch.photos : s.streak_photos);
+  for (const u of s.units)
+    add(u.unit, u.paused_by_us ? "Paused for this batch, starts again after it" :
+        u.state === "active" ? "Running" : u.state === "missing" ? "Not installed" : "Stopped (" + u.state + ")");
+  add("Sent to the CPU", s.totals.cpu);
+  add("Sent to the GPU", s.totals.gpu);
+  const t = el("history");
+  t.replaceChildren();
+  el("none").hidden = s.history.length > 0;
+  if (s.history.length) {
+    row(t, "th", [["Started"], ["Took", 1], ["Photos", 1], ["Paused"]]);
+    for (const b of s.history.slice().reverse())
+      row(t, "td", [[when(b.start)], [span(b.seconds), 1], [b.photos, 1], [b.paused.join(", ") || "nothing"]]);
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

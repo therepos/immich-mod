@@ -1,0 +1,2 @@
+aiohttp==3.14.5
+jeepney==0.9.0
