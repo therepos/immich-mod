@@ -35,6 +35,7 @@ All optional (`.env.example`).
 | `IMMICH_PORT` | `3402` | Immich. |
 | `STATUS_PORT` | `3403` | Status page. |
 | `DB_PASSWORD` | `postgres` | Letters and digits only. Set before the first start. |
+| `DB_DATA` | `<IMMICH_DATA>/postgres` | Database folder. Must be a Linux disk, not a shared or Windows drive. |
 | `IMMICH_VERSION` | `v4` | Immich release. |
 
 ## How it works

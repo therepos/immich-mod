@@ -113,7 +113,8 @@ services:
       POSTGRES_DB: immich
       POSTGRES_INITDB_ARGS: "--data-checksums"
     volumes:
-      - ${IMMICH_DATA:-/mnt/sec/apps/immich}/postgres:/var/lib/postgresql/data
+      # must be a Linux disk: DB_DATA moves it when IMMICH_DATA is a shared or Windows drive
+      - ${DB_DATA:-${IMMICH_DATA:-/mnt/sec/apps/immich}/postgres}:/var/lib/postgresql/data
     shm_size: 128mb
     labels:
       - "com.centurylinklabs.watchtower.enable=false"   # database upgrades are done by hand
