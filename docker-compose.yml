@@ -53,7 +53,7 @@ services:
       GPU_URL: ${GPU_URL:-http://immich-ml-gpu:3003}
       GPU_ENABLED: ${GPU_ENABLED:-1}
       BATCH_SIZE: ${BATCH_SIZE:-50}
-      PAUSE_UNITS: ${PAUSE_UNITS:-llama.service}
+      PAUSE_UNITS: ${PAUSE_UNITS-llama.service}
     volumes:
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
       - ${IMMICH_DATA:-/mnt/sec/apps/immich}/mod:/state
