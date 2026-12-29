@@ -22,7 +22,7 @@ By hand: `docker compose up -d` with this repo's `docker-compose.yml`, then open
 
 ## Settings
 
-All optional (`.env.example`).
+All optional (`immich.env`).
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -66,7 +66,7 @@ All optional (`.env.example`).
 │   └── test_router.py
 ├── Dockerfile
 ├── docker-compose.yml
-├── .env.example
+├── immich.env
 └── README.md
 ```
 
