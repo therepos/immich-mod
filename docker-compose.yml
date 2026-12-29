@@ -1,7 +1,7 @@
 # Immich with GPU sharing. Deploy with `docker compose up -d`, as a Portainer stack from this repo
 # (Repository: https://github.com/therepos/immich-mod, Compose path: docker-compose.yml), or with
 # setup-immich.sh from therepos/proxmox, which also makes the account and adds the photo folder.
-# Nothing needs to be filled in: every setting is optional (see .env.example).
+# Nothing needs to be filled in: every setting is optional (see immich.env).
 #
 # - immich         Immich itself, on port IMMICH_PORT (3402 unless set). Uploads in IMMICH_DATA/library.
 #                  PHOTOS_DIR is an existing photo folder, read-only, at /mnt/photos in Immich.
