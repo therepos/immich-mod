@@ -60,3 +60,10 @@ These apply in every therepos repo. This repo's own rules, outside this block, w
 - Check each edit landed before reporting it.
 - In cloud sessions use `gh api repos/...`: `gh pr` and other GraphQL commands are blocked there.
 <!-- END shared -->
+
+## Code
+
+1. **`main.py`:** the two listeners: machine learning (3003) and the status page (8080).
+2. **`router.py`:** where each request goes, and the GPU hand-over.
+3. **`systemd.py`:** stop, start and state of a service over D-Bus.
+4. **Tests:** `pip install -r requirements-dev.txt && python -m pytest`.
